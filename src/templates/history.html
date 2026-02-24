@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}履歴 - 掃除当番ルーレット{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <section class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-bold mb-4">割り当て履歴</h2>
+
+        <!-- 日付フィルター -->
+        <div class="flex gap-2 mb-4 items-center">
+            <input type="date" id="date-from" class="border rounded px-3 py-2">
+            <span class="text-gray-500">〜</span>
+            <input type="date" id="date-to" class="border rounded px-3 py-2">
+            <button onclick="loadHistory()" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">検索</button>
+        </div>
+
+        <!-- 履歴一覧 -->
+        <div id="history-list" class="space-y-3"></div>
+    </section>
+
+    <!-- 詳細モーダル -->
+    <div id="detail-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl p-6 max-w-lg w-full mx-4">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="detail-title" class="text-lg font-bold"></h3>
+                <button onclick="closeModal()" class="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+            </div>
+            <table class="w-full">
+                <thead>
+                    <tr class="border-b">
+                        <th class="text-left py-2 px-3">タスク</th>
+                        <th class="text-left py-2 px-3">担当者</th>
+                    </tr>
+                </thead>
+                <tbody id="detail-body"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadHistory() {
+    const from = document.getElementById("date-from").value;
+    const to = document.getElementById("date-to").value;
+    let url = "/api/history";
+    const params = new URLSearchParams();
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    if (params.toString()) url += "?" + params.toString();
+
+    const res = await fetch(url);
+    const data = await res.json();
+    const list = document.getElementById("history-list");
+
+    if (data.length === 0) {
+        list.innerHTML = '<p class="text-gray-500">履歴がありません</p>';
+        return;
+    }
+
+    list.innerHTML = data.map(item => `
+        <div class="flex justify-between items-center p-3 border rounded hover:bg-gray-50 cursor-pointer"
+             onclick="showDetail(${item.id}, '${item.date}')">
+            <span class="font-medium">${item.date}</span>
+            <span class="text-blue-600 text-sm">詳細 &rarr;</span>
+        </div>
+    `).join("");
+}
+
+async function showDetail(id, date) {
+    const res = await fetch("/api/history/" + id);
+    const data = await res.json();
+
+    document.getElementById("detail-title").textContent = date + " の割り当て";
+    const body = document.getElementById("detail-body");
+    body.innerHTML = data.results.map(r => `
+        <tr class="border-b">
+            <td class="py-2 px-3">${r.task.name}</td>
+            <td class="py-2 px-3">${r.members.map(m => m.name).join("・")}</td>
+        </tr>
+    `).join("");
+
+    document.getElementById("detail-modal").classList.remove("hidden");
+}
+
+function closeModal() {
+    document.getElementById("detail-modal").classList.add("hidden");
+}
+
+// 初回ロード
+loadHistory();
+</script>
+{% endblock %}

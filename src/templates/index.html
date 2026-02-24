@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- 参加者選択 -->
+    <section class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-bold mb-3">参加者を選択</h2>
+        <div class="flex gap-2 mb-3">
+            <button onclick="selectAll(true)" class="text-sm px-3 py-1 bg-blue-100 text-blue-700 rounded hover:bg-blue-200">全選択</button>
+            <button onclick="selectAll(false)" class="text-sm px-3 py-1 bg-gray-100 text-gray-700 rounded hover:bg-gray-200">全解除</button>
+        </div>
+        {% if members %}
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2" id="member-list">
+            {% for member in members %}
+            <label class="flex items-center gap-2 p-2 rounded border hover:bg-blue-50 cursor-pointer">
+                <input type="checkbox" name="member" value="{{ member.id }}" checked class="w-4 h-4 text-blue-600">
+                <span>{{ member.name }}</span>
+            </label>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-gray-500">メンバーが登録されていません。<a href="/members" class="text-blue-600 underline">メンバー管理</a>から追加してください。</p>
+        {% endif %}
+    </section>
+
+    <!-- 本日のタスク -->
+    <section class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-bold mb-3">本日のタスク</h2>
+        {% if is_biweekly_day %}
+        <p class="text-sm text-orange-600 mb-2">* 今日は2週間タスクの該当日です</p>
+        {% endif %}
+        <div class="flex flex-wrap gap-2" id="task-list">
+            {% for task in tasks %}
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-sm
+                {% if task.frequency == 'biweekly' %}bg-orange-100 text-orange-800{% else %}bg-green-100 text-green-800{% endif %}"
+                data-task-id="{{ task.id }}">
+                {{ task.name }}
+            </span>
+            {% endfor %}
+        </div>
+    </section>
+
+    <!-- ルーレットボタン -->
+    <div class="text-center">
+        <button id="roulette-btn" onclick="startRoulette()"
+            class="px-8 py-4 bg-blue-600 text-white text-lg font-bold rounded-lg shadow-lg hover:bg-blue-700 active:scale-95 transition-transform disabled:opacity-50 disabled:cursor-not-allowed">
+            ルーレット開始
+        </button>
+    </div>
+
+    <!-- 結果表示 -->
+    <section id="result-section" class="bg-white rounded-lg shadow p-6 hidden">
+        <h2 class="text-lg font-bold mb-3">結果</h2>
+        <table id="result-table" class="w-full">
+            <thead>
+                <tr class="border-b">
+                    <th class="text-left py-2 px-3 w-1/3">タスク</th>
+                    <th class="text-left py-2 px-3">担当者</th>
+                </tr>
+            </thead>
+            <tbody id="result-body"></tbody>
+        </table>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// テンプレートからメンバー名リストをJSに渡す
+const ALL_MEMBER_NAMES = [{% for m in members %}"{{ m.name }}"{% if not loop.last %},{% endif %}{% endfor %}];
+</script>
+<script src="/static/js/roulette.js?v={{ cache_bust }}"></script>
+{% endblock %}

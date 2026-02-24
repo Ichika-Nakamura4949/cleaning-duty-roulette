@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}メンバー管理 - 掃除当番ルーレット{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <section class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-bold mb-4">メンバー管理</h2>
+
+        <!-- 追加フォーム -->
+        <form id="add-form" class="flex gap-2 mb-6">
+            <input type="text" id="member-name" placeholder="名前を入力"
+                class="flex-1 border rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <button type="submit"
+                class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">追加</button>
+        </form>
+
+        <!-- メンバー一覧 -->
+        <div id="members-list" class="space-y-2"></div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/members.js"></script>
+{% endblock %}

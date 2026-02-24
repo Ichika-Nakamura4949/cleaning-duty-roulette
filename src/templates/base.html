@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}掃除当番ルーレット{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <nav class="bg-white shadow-sm border-b">
+        <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+            <a href="/" class="text-xl font-bold text-blue-600">掃除当番ルーレット</a>
+            <div class="flex gap-4 text-sm">
+                <a href="/" class="text-gray-600 hover:text-blue-600">ルーレット</a>
+                <a href="/members" class="text-gray-600 hover:text-blue-600">メンバー</a>
+                <a href="/history" class="text-gray-600 hover:text-blue-600">履歴</a>
+                <a href="/settings" class="text-gray-600 hover:text-blue-600">設定</a>
+            </div>
+        </div>
+    </nav>
+    <main class="max-w-4xl mx-auto px-4 py-6">
+        {% block content %}{% endblock %}
+    </main>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

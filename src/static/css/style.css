@@ -1,0 +1,39 @@
+/* スロットアニメーション */
+.slot-spinning {
+    color: #6b7280;
+    font-weight: normal;
+    animation: slotPulse 0.15s ease-in-out infinite alternate;
+}
+
+@keyframes slotPulse {
+    from { opacity: 0.6; }
+    to { opacity: 1; }
+}
+
+/* 確定時のフラッシュ */
+.slot-stopped {
+    color: #1d4ed8;
+    font-weight: bold;
+    animation: slotFlash 0.4s ease-out;
+}
+
+@keyframes slotFlash {
+    0% {
+        background-color: #dbeafe;
+        transform: scale(1.05);
+    }
+    100% {
+        background-color: transparent;
+        transform: scale(1);
+    }
+}
+
+/* 確定行のハイライト */
+.result-confirmed {
+    animation: rowConfirm 0.5s ease-out;
+}
+
+@keyframes rowConfirm {
+    0% { background-color: #eff6ff; }
+    100% { background-color: transparent; }
+}
