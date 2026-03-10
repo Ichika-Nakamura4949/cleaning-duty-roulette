@@ -54,7 +54,7 @@ def get_history_detail(assignment_id: int) -> dict:
             """
             SELECT ad.task_id, ad.member_id,
                    t.id as t_id, t.name as t_name,
-                   t.headcount, t.max_headcount, t.priority, t.is_overflow,
+                   t.headcount, t.max_headcount, t.min_headcount, t.priority, t.is_overflow,
                    t.description, t.rain_description, t.upgrade_priority,
                    t.is_active as t_active,
                    m.id as m_id, m.name as m_name, m.is_active as m_active
@@ -77,6 +77,7 @@ def get_history_detail(assignment_id: int) -> dict:
                         "name": row["t_name"],
                         "headcount": row["headcount"],
                         "max_headcount": row["max_headcount"],
+                        "min_headcount": row["min_headcount"],
                         "priority": row["priority"],
                         "is_overflow": row["is_overflow"],
                         "description": row["description"],

@@ -23,6 +23,7 @@ class TaskCreate(BaseModel):
     name: str
     headcount: int = 2
     max_headcount: int | None = None
+    min_headcount: int = 1
     priority: int = 10
     is_overflow: bool = False
     description: str = ""
@@ -34,6 +35,7 @@ class TaskUpdate(BaseModel):
     name: str
     headcount: int = 2
     max_headcount: int | None = None
+    min_headcount: int = 1
     priority: int = 10
     is_overflow: bool = False
     description: str = ""
@@ -46,6 +48,7 @@ class TaskResponse(BaseModel):
     name: str
     headcount: int
     max_headcount: int | None
+    min_headcount: int
     priority: int
     is_overflow: bool
     description: str

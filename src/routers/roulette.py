@@ -24,7 +24,7 @@ def execute_roulette(body: RouletteRequest) -> dict:
         # タスク情報を取得
         placeholders = ",".join("?" for _ in body.task_ids)
         task_rows = conn.execute(
-            f"SELECT id, headcount, max_headcount, priority, is_overflow, upgrade_priority FROM tasks WHERE id IN ({placeholders})",
+            f"SELECT id, headcount, max_headcount, min_headcount, priority, is_overflow, upgrade_priority FROM tasks WHERE id IN ({placeholders})",
             body.task_ids,
         ).fetchall()
         tasks = [dict(row) for row in task_rows]
@@ -53,7 +53,7 @@ def execute_roulette(body: RouletteRequest) -> dict:
         results = []
         for item in roulette_results:
             task_row = conn.execute(
-                "SELECT id, name, headcount, max_headcount, priority, is_overflow, description, rain_description, upgrade_priority, is_active FROM tasks WHERE id = ?",
+                "SELECT id, name, headcount, max_headcount, min_headcount, priority, is_overflow, description, rain_description, upgrade_priority, is_active FROM tasks WHERE id = ?",
                 (item["task_id"],),
             ).fetchone()
 

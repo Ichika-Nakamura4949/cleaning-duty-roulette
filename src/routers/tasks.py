@@ -7,7 +7,7 @@ from src.models import TaskCreate, TaskResponse, TaskUpdate
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
-_TASK_COLUMNS = "id, name, headcount, max_headcount, priority, is_overflow, description, rain_description, upgrade_priority, is_active"
+_TASK_COLUMNS = "id, name, headcount, max_headcount, min_headcount, priority, is_overflow, description, rain_description, upgrade_priority, is_active"
 
 
 @router.get("", response_model=list[TaskResponse])
@@ -29,8 +29,8 @@ def create_task(body: TaskCreate) -> dict:
     conn = get_connection()
     try:
         cursor = conn.execute(
-            "INSERT INTO tasks (name, headcount, max_headcount, priority, is_overflow, description, rain_description, upgrade_priority) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (body.name, body.headcount, body.max_headcount, body.priority, int(body.is_overflow), body.description, body.rain_description, body.upgrade_priority),
+            "INSERT INTO tasks (name, headcount, max_headcount, min_headcount, priority, is_overflow, description, rain_description, upgrade_priority) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (body.name, body.headcount, body.max_headcount, body.min_headcount, body.priority, int(body.is_overflow), body.description, body.rain_description, body.upgrade_priority),
         )
         conn.commit()
         return {
@@ -38,6 +38,7 @@ def create_task(body: TaskCreate) -> dict:
             "name": body.name,
             "headcount": body.headcount,
             "max_headcount": body.max_headcount,
+            "min_headcount": body.min_headcount,
             "priority": body.priority,
             "is_overflow": body.is_overflow,
             "description": body.description,
@@ -57,8 +58,8 @@ def update_task(task_id: int, body: TaskUpdate) -> dict:
     conn = get_connection()
     try:
         conn.execute(
-            "UPDATE tasks SET name = ?, headcount = ?, max_headcount = ?, priority = ?, is_overflow = ?, description = ?, rain_description = ?, upgrade_priority = ? WHERE id = ? AND is_active = 1",
-            (body.name, body.headcount, body.max_headcount, body.priority, int(body.is_overflow), body.description, body.rain_description, body.upgrade_priority, task_id),
+            "UPDATE tasks SET name = ?, headcount = ?, max_headcount = ?, min_headcount = ?, priority = ?, is_overflow = ?, description = ?, rain_description = ?, upgrade_priority = ? WHERE id = ? AND is_active = 1",
+            (body.name, body.headcount, body.max_headcount, body.min_headcount, body.priority, int(body.is_overflow), body.description, body.rain_description, body.upgrade_priority, task_id),
         )
         conn.commit()
         row = conn.execute(

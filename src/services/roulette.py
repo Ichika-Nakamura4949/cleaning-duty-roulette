@@ -1,4 +1,4 @@
-"""ルーレットロジック（優先度ベースの割り当て）"""
+"""ルーレットロジック（少人数モード・通常モードの2方式）"""
 
 import random
 import sqlite3
@@ -64,6 +64,32 @@ def _weighted_sample(
     return selected
 
 
+def _assign_members(
+    task_id: int,
+    count: int,
+    available: list[int],
+    weights: dict[tuple[int, int], float],
+    results: dict[int, list[int]],
+) -> None:
+    """指定人数をタスクに割り当て、availableから除外する"""
+    if count <= 0 or not available:
+        if task_id not in results:
+            results[task_id] = []
+        return
+
+    candidate_weights = [weights.get((m, task_id), 1.0) for m in available]
+    pick_count = min(count, len(available))
+    chosen = _weighted_sample(available, candidate_weights, pick_count)
+
+    if task_id in results:
+        results[task_id].extend(chosen)
+    else:
+        results[task_id] = chosen
+
+    for m in chosen:
+        available.remove(m)
+
+
 def run_roulette(
     conn: sqlite3.Connection,
     member_ids: list[int],
@@ -72,18 +98,26 @@ def run_roulette(
     """
     ルーレットを実行する。
 
-    1パス目: 各タスクにheadcount人ずつ割り当て（優先度順）
-    2パス目: max_headcount > headcountのタスクに余った人を追加
-    3パス目: オーバーフロータスク（サポート係）に残り全員を割り当て
+    ■ 少人数モード（15人以下）:
+      1パス目: 各タスクにmin_headcount人ずつ割り当て（優先度順）
+      2パス目: headcountまで追加（優先度順）
+      → 全タスクに最低1人ずつ配置することを優先
+
+    ■ 通常モード（16人以上）:
+      1パス目: 各タスクにheadcount人ずつ割り当て（優先度順）
+      2パス目: max_headcount > headcountのタスクに追加
+      3パス目: オーバーフロータスク（サポート係）に残り全員
 
     tasks: [{"id": int, "headcount": int, "max_headcount": int|None,
-             "priority": int, "is_overflow": int, "upgrade_priority": int|None}, ...]
+             "min_headcount": int, "priority": int, "is_overflow": int,
+             "upgrade_priority": int|None}, ...]
     戻り値: [{"task_id": int, "member_ids": [int, ...]}]
     """
     task_ids = [t["id"] for t in tasks]
     weights = _get_weights(conn, member_ids, task_ids)
     available = list(member_ids)
     results: dict[int, list[int]] = {}
+    member_count = len(member_ids)
 
     # 通常タスクとオーバーフロータスクを分離
     normal_tasks = [t for t in tasks if not t.get("is_overflow")]
@@ -92,51 +126,48 @@ def run_roulette(
     # 優先度順にソート
     normal_tasks.sort(key=lambda t: t["priority"])
 
-    # === 1パス目: 各タスクにheadcount人を割り当て ===
-    for task in normal_tasks:
-        task_id = task["id"]
-        needed = task["headcount"]
+    if member_count >= 16:
+        # === 通常モード（16人以上）===
 
-        if not available or needed <= 0:
-            results[task_id] = []
-            continue
+        # 1パス目: 各タスクにheadcount人を割り当て
+        for task in normal_tasks:
+            _assign_members(task["id"], task["headcount"], available, weights, results)
 
-        candidate_weights = [weights.get((m, task_id), 1.0) for m in available]
-        pick_count = min(needed, len(available))
-        chosen = _weighted_sample(available, candidate_weights, pick_count)
-        results[task_id] = chosen
-        for m in chosen:
-            available.remove(m)
+        # 2パス目: max_headcount > headcountのタスクに追加
+        upgradable = [
+            t for t in normal_tasks
+            if t.get("max_headcount") is not None
+            and t["max_headcount"] > t["headcount"]
+            and len(results.get(t["id"], [])) < t["max_headcount"]
+        ]
+        upgradable.sort(key=lambda t: t.get("upgrade_priority") or 999)
 
-    # === 2パス目: max_headcount > headcountのタスクに追加 ===
-    upgradable = [
-        t for t in normal_tasks
-        if t.get("max_headcount") is not None
-        and t["max_headcount"] > t["headcount"]
-        and len(results.get(t["id"], [])) < t["max_headcount"]
-    ]
-    upgradable.sort(key=lambda t: t.get("upgrade_priority") or 999)
+        for task in upgradable:
+            if not available:
+                break
+            need_more = task["max_headcount"] - len(results[task["id"]])
+            _assign_members(task["id"], need_more, available, weights, results)
 
-    for task in upgradable:
-        if not available:
-            break
-        task_id = task["id"]
-        current = results[task_id]
-        need_more = task["max_headcount"] - len(current)
-        if need_more <= 0:
-            continue
+    else:
+        # === 少人数モード（15人以下）===
 
-        candidate_weights = [weights.get((m, task_id), 1.0) for m in available]
-        pick_count = min(need_more, len(available))
-        chosen = _weighted_sample(available, candidate_weights, pick_count)
-        current.extend(chosen)
-        for m in chosen:
-            available.remove(m)
+        # 1パス目: 各タスクにmin_headcount人を割り当て（優先度順）
+        for task in normal_tasks:
+            min_needed = task.get("min_headcount", 1)
+            _assign_members(task["id"], min_needed, available, weights, results)
 
-    # === 3パス目: オーバーフロータスク（サポート係）に残り全員 ===
+        # 2パス目: headcountまで追加（優先度順）
+        for task in normal_tasks:
+            if not available:
+                break
+            current = len(results.get(task["id"], []))
+            need_more = task["headcount"] - current
+            if need_more > 0:
+                _assign_members(task["id"], need_more, available, weights, results)
+
+    # === サポート係に残り全員 ===
     for task in overflow_tasks:
-        task_id = task["id"]
-        results[task_id] = list(available)
+        results[task["id"]] = list(available)
         available = []
 
     return [{"task_id": tid, "member_ids": mids} for tid, mids in results.items()]
