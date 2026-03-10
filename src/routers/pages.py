@@ -1,13 +1,11 @@
 """HTMLページ配信"""
 
 import time
-from datetime import date
 
 from fastapi import APIRouter, Request
 from fastapi.templating import Jinja2Templates
 
 from src.db import get_connection
-from src.services.scheduler import is_biweekly_day
 
 templates = Jinja2Templates(directory="src/templates")
 
@@ -23,23 +21,9 @@ def index(request: Request):
             "SELECT id, name FROM members WHERE is_active = 1 ORDER BY id"
         ).fetchall()
 
-        # 2週間タスク該当判定
-        row = conn.execute(
-            "SELECT value FROM settings WHERE key = 'biweekly_base_date'"
-        ).fetchone()
-        base_date = date.fromisoformat(row["value"]) if row else date.today()
-        today = date.today()
-        include_biweekly = is_biweekly_day(base_date, today)
-
-        if include_biweekly:
-            # skip_on_biweekly=1のタスクを除外、biweeklyタスクを含める
-            tasks = conn.execute(
-                "SELECT id, name, frequency, headcount, priority FROM tasks WHERE is_active = 1 AND skip_on_biweekly = 0 ORDER BY priority, id"
-            ).fetchall()
-        else:
-            tasks = conn.execute(
-                "SELECT id, name, frequency, headcount, priority FROM tasks WHERE is_active = 1 AND frequency = 'daily' ORDER BY id"
-            ).fetchall()
+        tasks = conn.execute(
+            "SELECT id, name, headcount, max_headcount, priority, is_overflow, description, rain_description FROM tasks WHERE is_active = 1 ORDER BY priority, id"
+        ).fetchall()
 
         return templates.TemplateResponse(
             "index.html",
@@ -47,7 +31,6 @@ def index(request: Request):
                 "request": request,
                 "members": [dict(m) for m in members],
                 "tasks": [dict(t) for t in tasks],
-                "is_biweekly_day": include_biweekly,
                 "cache_bust": int(time.time()),
             },
         )

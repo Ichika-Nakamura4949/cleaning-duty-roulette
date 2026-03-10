@@ -21,33 +21,36 @@ class MemberResponse(BaseModel):
 # --- タスク ---
 class TaskCreate(BaseModel):
     name: str
-    frequency: str  # "daily" or "biweekly"
     headcount: int = 2
+    max_headcount: int | None = None
     priority: int = 10
-    skip_on_biweekly: bool = False
+    is_overflow: bool = False
+    description: str = ""
+    rain_description: str | None = None
     upgrade_priority: int | None = None
-    normal_upgrade_priority: int | None = None
 
 
 class TaskUpdate(BaseModel):
     name: str
-    frequency: str
     headcount: int = 2
+    max_headcount: int | None = None
     priority: int = 10
-    skip_on_biweekly: bool = False
+    is_overflow: bool = False
+    description: str = ""
+    rain_description: str | None = None
     upgrade_priority: int | None = None
-    normal_upgrade_priority: int | None = None
 
 
 class TaskResponse(BaseModel):
     id: int
     name: str
-    frequency: str
     headcount: int
+    max_headcount: int | None
     priority: int
-    skip_on_biweekly: bool
+    is_overflow: bool
+    description: str
+    rain_description: str | None
     upgrade_priority: int | None
-    normal_upgrade_priority: int | None
     is_active: bool
 
 
@@ -55,6 +58,7 @@ class TaskResponse(BaseModel):
 class RouletteRequest(BaseModel):
     member_ids: list[int]
     task_ids: list[int]
+    is_rainy: bool = False
 
 
 class RouletteResultItem(BaseModel):
@@ -65,6 +69,7 @@ class RouletteResultItem(BaseModel):
 class RouletteResponse(BaseModel):
     assignment_id: int
     date: str
+    is_rainy: bool
     results: list[RouletteResultItem]
 
 
@@ -72,11 +77,13 @@ class RouletteResponse(BaseModel):
 class AssignmentSummary(BaseModel):
     id: int
     date: str
+    is_rainy: bool
 
 
 class AssignmentDetail(BaseModel):
     id: int
     date: str
+    is_rainy: bool
     results: list[RouletteResultItem]
 
 

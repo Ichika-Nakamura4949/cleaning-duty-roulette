@@ -22,18 +22,20 @@ def db():
         CREATE TABLE tasks (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL UNIQUE,
-            frequency TEXT NOT NULL,
             headcount INTEGER NOT NULL DEFAULT 2,
+            max_headcount INTEGER,
             priority INTEGER NOT NULL DEFAULT 10,
-            skip_on_biweekly INTEGER NOT NULL DEFAULT 0,
+            is_overflow INTEGER NOT NULL DEFAULT 0,
+            description TEXT NOT NULL DEFAULT '',
+            rain_description TEXT,
             upgrade_priority INTEGER,
-            normal_upgrade_priority INTEGER,
             is_active INTEGER NOT NULL DEFAULT 1,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         CREATE TABLE assignments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             date TEXT NOT NULL,
+            is_rainy INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         CREATE TABLE assignment_details (
@@ -43,45 +45,36 @@ def db():
             task_id INTEGER NOT NULL
         );
     """)
-    for i in range(1, 16):
+    # テストメンバー20人
+    for i in range(1, 21):
         conn.execute("INSERT INTO members (name) VALUES (?)", (f"メンバー{i}",))
     # 本番と同じタスク構成
-    conn.execute("INSERT INTO tasks VALUES (1,'掃除機','daily',2,2,0,NULL,5,1,datetime('now'))")
-    conn.execute("INSERT INTO tasks VALUES (2,'ゴミ捨て','daily',2,3,0,1,2,1,datetime('now'))")
-    conn.execute("INSERT INTO tasks VALUES (3,'机ふき','daily',2,5,0,2,3,1,datetime('now'))")
-    conn.execute("INSERT INTO tasks VALUES (4,'加湿器の水の入れ替え','daily',2,99,1,NULL,1,1,datetime('now'))")
-    conn.execute("INSERT INTO tasks VALUES (5,'会議室の掃除','daily',2,4,0,3,4,1,datetime('now'))")
-    conn.execute("INSERT INTO tasks VALUES (6,'加湿器の掃除','biweekly',2,1,0,NULL,NULL,1,datetime('now'))")
-    conn.execute("INSERT INTO tasks VALUES (7,'ダニシュッシュ','biweekly',1,6,0,NULL,NULL,1,datetime('now'))")
-    conn.execute("INSERT INTO tasks VALUES (8,'窓際の拭き掃除','biweekly',1,7,0,NULL,NULL,1,datetime('now'))")
-    conn.execute("INSERT INTO tasks VALUES (9,'本棚清掃','biweekly',1,8,0,NULL,NULL,1,datetime('now'))")
+    conn.execute("INSERT INTO tasks VALUES (1,'掃除機係',1,NULL,1,0,'掃除機がけ',NULL,NULL,1,datetime('now'))")
+    conn.execute("INSERT INTO tasks VALUES (2,'加湿器係',2,NULL,2,0,'加湿器の水入れ','クエン酸で掃除',NULL,1,datetime('now'))")
+    conn.execute("INSERT INTO tasks VALUES (3,'ゴミ捨て係',2,NULL,3,0,'ゴミ捨て',NULL,NULL,1,datetime('now'))")
+    conn.execute("INSERT INTO tasks VALUES (4,'会議室係',2,3,4,0,'机拭き等',NULL,1,1,datetime('now'))")
+    conn.execute("INSERT INTO tasks VALUES (5,'飲食係',2,NULL,5,0,'冷蔵庫等',NULL,NULL,1,datetime('now'))")
+    conn.execute("INSERT INTO tasks VALUES (6,'本棚係',2,NULL,6,0,'本の整理',NULL,NULL,1,datetime('now'))")
+    conn.execute("INSERT INTO tasks VALUES (7,'受付係',2,NULL,7,0,'受付掃除',NULL,NULL,1,datetime('now'))")
+    conn.execute("INSERT INTO tasks VALUES (8,'執務室係',2,NULL,8,0,'執務室掃除',NULL,NULL,1,datetime('now'))")
+    conn.execute("INSERT INTO tasks VALUES (9,'サポート係',0,NULL,9,1,'サポート',NULL,NULL,1,datetime('now'))")
     conn.commit()
     yield conn
     conn.close()
 
 
-def _daily_tasks() -> list[dict]:
-    """通常日のタスク（5つ）"""
+def _all_tasks() -> list[dict]:
+    """全タスク（9つ）"""
     return [
-        {"id": 1, "frequency": "daily", "headcount": 2, "priority": 2, "upgrade_priority": None, "normal_upgrade_priority": 5},   # 掃除機
-        {"id": 2, "frequency": "daily", "headcount": 2, "priority": 3, "upgrade_priority": 1, "normal_upgrade_priority": 2},      # ゴミ捨て
-        {"id": 3, "frequency": "daily", "headcount": 2, "priority": 5, "upgrade_priority": 2, "normal_upgrade_priority": 3},      # 机ふき
-        {"id": 4, "frequency": "daily", "headcount": 2, "priority": 99, "upgrade_priority": None, "normal_upgrade_priority": 1},  # 加湿器の水
-        {"id": 5, "frequency": "daily", "headcount": 2, "priority": 4, "upgrade_priority": 3, "normal_upgrade_priority": 4},      # 会議室
-    ]
-
-
-def _biweekly_day_tasks() -> list[dict]:
-    """2週間タスク該当日のタスク（skip_on_biweekly除外済み、8つ）"""
-    return [
-        {"id": 1, "frequency": "daily", "headcount": 2, "priority": 2, "upgrade_priority": None, "normal_upgrade_priority": 5},
-        {"id": 2, "frequency": "daily", "headcount": 2, "priority": 3, "upgrade_priority": 1, "normal_upgrade_priority": 2},
-        {"id": 3, "frequency": "daily", "headcount": 2, "priority": 5, "upgrade_priority": 2, "normal_upgrade_priority": 3},
-        {"id": 5, "frequency": "daily", "headcount": 2, "priority": 4, "upgrade_priority": 3, "normal_upgrade_priority": 4},
-        {"id": 6, "frequency": "biweekly", "headcount": 2, "priority": 1, "upgrade_priority": None, "normal_upgrade_priority": None},
-        {"id": 7, "frequency": "biweekly", "headcount": 1, "priority": 6, "upgrade_priority": None, "normal_upgrade_priority": None},
-        {"id": 8, "frequency": "biweekly", "headcount": 1, "priority": 7, "upgrade_priority": None, "normal_upgrade_priority": None},
-        {"id": 9, "frequency": "biweekly", "headcount": 1, "priority": 8, "upgrade_priority": None, "normal_upgrade_priority": None},
+        {"id": 1, "headcount": 1, "max_headcount": None, "priority": 1, "is_overflow": 0, "upgrade_priority": None},  # 掃除機
+        {"id": 2, "headcount": 2, "max_headcount": None, "priority": 2, "is_overflow": 0, "upgrade_priority": None},  # 加湿器
+        {"id": 3, "headcount": 2, "max_headcount": None, "priority": 3, "is_overflow": 0, "upgrade_priority": None},  # ゴミ捨て
+        {"id": 4, "headcount": 2, "max_headcount": 3, "priority": 4, "is_overflow": 0, "upgrade_priority": 1},        # 会議室
+        {"id": 5, "headcount": 2, "max_headcount": None, "priority": 5, "is_overflow": 0, "upgrade_priority": None},  # 飲食
+        {"id": 6, "headcount": 2, "max_headcount": None, "priority": 6, "is_overflow": 0, "upgrade_priority": None},  # 本棚
+        {"id": 7, "headcount": 2, "max_headcount": None, "priority": 7, "is_overflow": 0, "upgrade_priority": None},  # 受付
+        {"id": 8, "headcount": 2, "max_headcount": None, "priority": 8, "is_overflow": 0, "upgrade_priority": None},  # 執務室
+        {"id": 9, "headcount": 0, "max_headcount": None, "priority": 9, "is_overflow": 1, "upgrade_priority": None},  # サポート
     ]
 
 
@@ -89,120 +82,113 @@ def _find(results: list[dict], task_id: int) -> dict:
     return next(r for r in results if r["task_id"] == task_id)
 
 
-# ===========================
-# 通常日: 基本パターン
-# ===========================
-
-def test_normal_5_members(db):
-    """通常日: 5人 → 全タスク1人ずつ"""
-    results = run_roulette(db, list(range(1, 6)), _daily_tasks(), is_biweekly=False)
-    assert sum(len(r["member_ids"]) for r in results) == 5
-    for r in results:
-        assert len(r["member_ids"]) == 1
-
-
-def test_normal_10_members(db):
-    """通常日: 10人 → 全タスク2人ずつ"""
-    results = run_roulette(db, list(range(1, 11)), _daily_tasks(), is_biweekly=False)
-    assert sum(len(r["member_ids"]) for r in results) == 10
-    for r in results:
-        assert len(r["member_ids"]) == 2
-
-
-def test_normal_15_members(db):
-    """通常日: 15人 → 10人割り当て、5人タスクなし"""
-    results = run_roulette(db, list(range(1, 16)), _daily_tasks(), is_biweekly=False)
-    assert sum(len(r["member_ids"]) for r in results) == 10
-
+# 必要最小人数: 1+2+2+2+2+2+2+2 = 15人（サポート除く）
+# 会議室が3人になる場合: 16人
 
 # ===========================
-# 通常日: 段階的スケーリング
+# 基本パターン
 # ===========================
 
-def test_normal_6_members(db):
-    """通常日: 6人 → 加湿器の水が2人に"""
-    results = run_roulette(db, list(range(1, 7)), _daily_tasks(), is_biweekly=False)
-    assert sum(len(r["member_ids"]) for r in results) == 6
-    assert len(_find(results, 4)["member_ids"]) == 2  # 加湿器の水
+def test_15_members_all_filled(db):
+    """15人 → 全タスクがheadcount通りに埋まり、サポートは0人"""
+    results = run_roulette(db, list(range(1, 16)), _all_tasks())
+    assert len(_find(results, 1)["member_ids"]) == 1   # 掃除機: 1人
+    assert len(_find(results, 2)["member_ids"]) == 2   # 加湿器: 2人
+    assert len(_find(results, 3)["member_ids"]) == 2   # ゴミ捨て: 2人
+    assert len(_find(results, 4)["member_ids"]) == 2   # 会議室: 2人（3人にならない）
+    assert len(_find(results, 5)["member_ids"]) == 2   # 飲食: 2人
+    assert len(_find(results, 6)["member_ids"]) == 2   # 本棚: 2人
+    assert len(_find(results, 7)["member_ids"]) == 2   # 受付: 2人
+    assert len(_find(results, 8)["member_ids"]) == 2   # 執務室: 2人
+    assert len(_find(results, 9)["member_ids"]) == 0   # サポート: 0人
+    total = sum(len(r["member_ids"]) for r in results)
+    assert total == 15
 
 
-def test_normal_7_members(db):
-    """通常日: 7人 → 加湿器の水+ゴミ捨てが2人に"""
-    results = run_roulette(db, list(range(1, 8)), _daily_tasks(), is_biweekly=False)
-    assert sum(len(r["member_ids"]) for r in results) == 7
-    assert len(_find(results, 4)["member_ids"]) == 2  # 加湿器の水
-    assert len(_find(results, 2)["member_ids"]) == 2  # ゴミ捨て
+def test_16_members_meeting_room_upgrade(db):
+    """16人 → 会議室が3人に昇格"""
+    results = run_roulette(db, list(range(1, 17)), _all_tasks())
+    assert len(_find(results, 4)["member_ids"]) == 3   # 会議室: 3人
+    assert len(_find(results, 9)["member_ids"]) == 0   # サポート: 0人
+    total = sum(len(r["member_ids"]) for r in results)
+    assert total == 16
 
 
-def test_normal_8_members(db):
-    """通常日: 8人 → +机ふきが2人に"""
-    results = run_roulette(db, list(range(1, 9)), _daily_tasks(), is_biweekly=False)
-    assert sum(len(r["member_ids"]) for r in results) == 8
-    assert len(_find(results, 4)["member_ids"]) == 2  # 加湿器の水
-    assert len(_find(results, 2)["member_ids"]) == 2  # ゴミ捨て
-    assert len(_find(results, 3)["member_ids"]) == 2  # 机ふき
+def test_17_members_support_gets_remainder(db):
+    """17人 → 会議室3人 + サポート1人"""
+    results = run_roulette(db, list(range(1, 18)), _all_tasks())
+    assert len(_find(results, 4)["member_ids"]) == 3   # 会議室: 3人
+    assert len(_find(results, 9)["member_ids"]) == 1   # サポート: 1人
+    total = sum(len(r["member_ids"]) for r in results)
+    assert total == 17
 
 
-def test_normal_9_members(db):
-    """通常日: 9人 → +会議室が2人に"""
-    results = run_roulette(db, list(range(1, 10)), _daily_tasks(), is_biweekly=False)
-    assert sum(len(r["member_ids"]) for r in results) == 9
-    assert len(_find(results, 5)["member_ids"]) == 2  # 会議室
-    assert len(_find(results, 1)["member_ids"]) == 1  # 掃除機はまだ1人
+def test_20_members_support_gets_many(db):
+    """20人 → サポートに4人"""
+    results = run_roulette(db, list(range(1, 21)), _all_tasks())
+    assert len(_find(results, 9)["member_ids"]) == 4   # サポート: 4人
+    total = sum(len(r["member_ids"]) for r in results)
+    assert total == 20
 
 
 # ===========================
-# 2週間タスク該当日（既存テスト）
+# 少人数パターン
 # ===========================
 
-def test_biweekly_5_members(db):
-    """2週間日: 5人"""
-    results = run_roulette(db, list(range(1, 6)), _biweekly_day_tasks(), is_biweekly=True)
-    assert sum(len(r["member_ids"]) for r in results) == 5
-    assert len(_find(results, 6)["member_ids"]) == 2
+def test_10_members_partial_fill(db):
+    """10人 → 優先度順に埋まり、下位タスクが不足"""
+    results = run_roulette(db, list(range(1, 11)), _all_tasks())
+    # 掃除機(1) + 加湿器(2) + ゴミ捨て(2) + 会議室(2) + 飲食(2) = 9人, 残り1人が本棚に
+    assert len(_find(results, 1)["member_ids"]) == 1   # 掃除機: 1人
+    assert len(_find(results, 2)["member_ids"]) == 2   # 加湿器: 2人
+    assert len(_find(results, 3)["member_ids"]) == 2   # ゴミ捨て: 2人
+    assert len(_find(results, 4)["member_ids"]) == 2   # 会議室: 2人
+    assert len(_find(results, 5)["member_ids"]) == 2   # 飲食: 2人
+    assert len(_find(results, 6)["member_ids"]) == 1   # 本棚: 1人（足りない）
+    total = sum(len(r["member_ids"]) for r in results)
+    assert total == 10
 
 
-def test_biweekly_9_members(db):
-    """2週間日: 9人 → 全タスク最小で埋まる"""
-    results = run_roulette(db, list(range(1, 10)), _biweekly_day_tasks(), is_biweekly=True)
-    assert sum(len(r["member_ids"]) for r in results) == 9
+def test_5_members_minimal(db):
+    """5人 → 上位タスクのみ埋まる"""
+    results = run_roulette(db, list(range(1, 6)), _all_tasks())
+    assert len(_find(results, 1)["member_ids"]) == 1   # 掃除機: 1人
+    assert len(_find(results, 2)["member_ids"]) == 2   # 加湿器: 2人
+    assert len(_find(results, 3)["member_ids"]) == 2   # ゴミ捨て: 2人
+    total = sum(len(r["member_ids"]) for r in results)
+    assert total == 5
 
 
-def test_biweekly_10_members(db):
-    """2週間日: 10人 → ゴミ捨てが2人に"""
-    results = run_roulette(db, list(range(1, 11)), _biweekly_day_tasks(), is_biweekly=True)
-    assert sum(len(r["member_ids"]) for r in results) == 10
-    assert len(_find(results, 2)["member_ids"]) == 2
-
-
-def test_biweekly_12_members(db):
-    """2週間日: 12人 → ゴミ捨て+机ふき+会議室が2人に"""
-    results = run_roulette(db, list(range(1, 13)), _biweekly_day_tasks(), is_biweekly=True)
-    assert sum(len(r["member_ids"]) for r in results) == 12
-    assert len(_find(results, 2)["member_ids"]) == 2
-    assert len(_find(results, 3)["member_ids"]) == 2
-    assert len(_find(results, 5)["member_ids"]) == 2
-
-
-def test_biweekly_15_members(db):
-    """2週間日: 15人 → 最大12人割り当て"""
-    results = run_roulette(db, list(range(1, 16)), _biweekly_day_tasks(), is_biweekly=True)
-    assert sum(len(r["member_ids"]) for r in results) == 12
+def test_1_member(db):
+    """1人 → 最優先タスク（掃除機）のみ"""
+    results = run_roulette(db, [1], _all_tasks())
+    assert len(_find(results, 1)["member_ids"]) == 1
+    total = sum(len(r["member_ids"]) for r in results)
+    assert total == 1
 
 
 # ===========================
 # 共通
 # ===========================
 
-def test_no_duplicate_normal(db):
-    """通常日: 重複なし"""
-    results = run_roulette(db, list(range(1, 11)), _daily_tasks(), is_biweekly=False)
+def test_no_duplicate(db):
+    """重複なし"""
+    results = run_roulette(db, list(range(1, 18)), _all_tasks())
     all_ids = [m for r in results for m in r["member_ids"]]
     assert len(all_ids) == len(set(all_ids))
 
 
-def test_no_duplicate_biweekly(db):
-    """2週間日: 重複なし"""
-    results = run_roulette(db, list(range(1, 13)), _biweekly_day_tasks(), is_biweekly=True)
+def test_all_members_assigned(db):
+    """全員がどこかの係に割り当てられる（サポート含む）"""
+    member_ids = list(range(1, 21))
+    results = run_roulette(db, member_ids, _all_tasks())
     all_ids = [m for r in results for m in r["member_ids"]]
-    assert len(all_ids) == len(set(all_ids))
+    assert set(all_ids) == set(member_ids)
+
+
+def test_overflow_gets_all_remaining(db):
+    """サポート係は余った人を全員受け取る"""
+    results = run_roulette(db, list(range(1, 21)), _all_tasks())
+    support = _find(results, 9)
+    # 15人がタスクに割り当て、会議室+1で16人、残り4人がサポート
+    assert len(support["member_ids"]) == 4

@@ -69,6 +69,9 @@ async function startRoulette() {
         return;
     }
 
+    // 雨の日フラグ
+    const isRainy = document.getElementById("rainy-toggle").checked;
+
     // ボタン無効化
     btn.disabled = true;
     btn.textContent = "抽選中...";
@@ -77,15 +80,17 @@ async function startRoulette() {
     resultSection.classList.remove("hidden");
     resultBody.innerHTML = "";
 
-    // タスク名を事前にテーブルに配置（担当者欄はシャッフル表示用）
-    const taskNames = Array.from(taskEls).map(el => el.textContent.trim());
+    // タスク名を事前にテーブルに配置
+    const taskNames = Array.from(taskEls).map(el => {
+        return el.querySelector(".font-medium").textContent.trim();
+    });
 
     try {
-        // API呼び出し（バックグラウンドで実行）
+        // API呼び出し
         const fetchPromise = fetch("/api/roulette", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ member_ids: memberIds, task_ids: taskIds }),
+            body: JSON.stringify({ member_ids: memberIds, task_ids: taskIds, is_rainy: isRainy }),
         });
 
         // テーブル行を作成（担当者は「???」で開始）
@@ -117,7 +122,7 @@ async function startRoulette() {
             resultMap[item.task.id] = item.members.map(m => m.name).join(" ・ ");
         }
 
-        // 名前プール（シャッフル用、選択中メンバーの名前を使う）
+        // 名前プール（シャッフル用）
         const namePool = memberNames.length > 0 ? memberNames : ["???"];
 
         // 各行を順番にスロットアニメーションで止める

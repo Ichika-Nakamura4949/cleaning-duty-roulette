@@ -7,7 +7,6 @@ from fastapi import APIRouter, HTTPException
 from src.db import get_connection
 from src.models import RouletteRequest, RouletteResponse
 from src.services.roulette import run_roulette
-from src.services.scheduler import is_biweekly_day
 
 router = APIRouter(prefix="/api/roulette", tags=["roulette"])
 
@@ -25,26 +24,19 @@ def execute_roulette(body: RouletteRequest) -> dict:
         # タスク情報を取得
         placeholders = ",".join("?" for _ in body.task_ids)
         task_rows = conn.execute(
-            f"SELECT id, frequency, headcount, priority, skip_on_biweekly, upgrade_priority, normal_upgrade_priority FROM tasks WHERE id IN ({placeholders})",
+            f"SELECT id, headcount, max_headcount, priority, is_overflow, upgrade_priority FROM tasks WHERE id IN ({placeholders})",
             body.task_ids,
         ).fetchall()
         tasks = [dict(row) for row in task_rows]
 
-        # 2週間タスク該当日かどうか判定
-        row = conn.execute(
-            "SELECT value FROM settings WHERE key = 'biweekly_base_date'"
-        ).fetchone()
-        base_date = date.fromisoformat(row["value"]) if row else date.today()
-        today = date.today()
-        is_biweekly = is_biweekly_day(base_date, today)
-
         # ルーレット実行
-        roulette_results = run_roulette(conn, body.member_ids, tasks, is_biweekly)
+        roulette_results = run_roulette(conn, body.member_ids, tasks)
 
         # 結果をDBに保存
-        today_str = today.isoformat()
+        today_str = date.today().isoformat()
         cursor = conn.execute(
-            "INSERT INTO assignments (date) VALUES (?)", (today_str,)
+            "INSERT INTO assignments (date, is_rainy) VALUES (?, ?)",
+            (today_str, int(body.is_rainy)),
         )
         assignment_id = cursor.lastrowid
 
@@ -61,7 +53,7 @@ def execute_roulette(body: RouletteRequest) -> dict:
         results = []
         for item in roulette_results:
             task_row = conn.execute(
-                "SELECT id, name, frequency, headcount, priority, skip_on_biweekly, upgrade_priority, normal_upgrade_priority, is_active FROM tasks WHERE id = ?",
+                "SELECT id, name, headcount, max_headcount, priority, is_overflow, description, rain_description, upgrade_priority, is_active FROM tasks WHERE id = ?",
                 (item["task_id"],),
             ).fetchone()
 
@@ -80,6 +72,7 @@ def execute_roulette(body: RouletteRequest) -> dict:
         return {
             "assignment_id": assignment_id,
             "date": today_str,
+            "is_rainy": body.is_rainy,
             "results": results,
         }
     finally:

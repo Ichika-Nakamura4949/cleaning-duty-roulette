@@ -5,20 +5,20 @@ from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "cleaning.db"
 
-# 初期タスクデータ: (name, frequency, headcount, priority, skip_on_biweekly, upgrade_priority, normal_upgrade_priority)
-# priority: 2週間日の1パス目の割り当て順序（小=高優先）
-# upgrade_priority: 2週間日の2パス目で1人→2人に増やす順序（NULLは増やさない）
-# normal_upgrade_priority: 通常日の2パス目で1人→2人に増やす順序
+# スキーマバージョン（タスク構成変更時にインクリメント）
+_SCHEMA_VERSION = "2"
+
+# 初期タスクデータ: (name, headcount, max_headcount, priority, is_overflow, description, rain_description, upgrade_priority)
 _INITIAL_TASKS = [
-    ("掃除機", "daily", 2, 2, 0, None, 5),
-    ("ゴミ捨て", "daily", 2, 3, 0, 1, 2),
-    ("机ふき", "daily", 2, 5, 0, 2, 3),
-    ("加湿器の水の入れ替え", "daily", 2, 99, 1, None, 1),  # 通常日は最優先で2人化
-    ("会議室の掃除", "daily", 2, 4, 0, 3, 4),
-    ("加湿器の掃除", "biweekly", 2, 1, 0, None, None),
-    ("ダニシュッシュ", "biweekly", 1, 6, 0, None, None),
-    ("窓際の拭き掃除", "biweekly", 1, 7, 0, None, None),
-    ("本棚清掃", "biweekly", 1, 8, 0, None, None),
+    ("掃除機係", 1, None, 1, 0, "掃除機がけ", None, None),
+    ("加湿器係", 2, None, 2, 0, "加湿器の水入れ", "クエン酸で加湿器を掃除（雨の日は水入れ不要）", None),
+    ("ゴミ捨て係", 2, None, 3, 0, "ゴミ捨て", None, None),
+    ("会議室係", 2, 3, 4, 0, "机拭き、ホワイトボード拭き、窓際拭き", None, 1),
+    ("飲食係", 2, None, 5, 0, "冷蔵庫の飲み物補充、冷蔵庫拭き、ウォーターサーバー拭き", None, None),
+    ("本棚係", 2, None, 6, 0, "本の整理や本棚拭き", None, None),
+    ("受付係", 2, None, 7, 0, "受付室の台座拭き、ドア拭き、傘の整理など", None, None),
+    ("執務室係", 2, None, 8, 0, "窓際やホワイトボードなど執務室全体の拭き掃除やスプレーの散布（※各自のデスクは含まない）", None, None),
+    ("サポート係", 0, None, 9, 1, "人手が足りなそうな所をサポート", None, None),
 ]
 
 
@@ -35,6 +35,27 @@ def init_db() -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = get_connection()
     try:
+        # スキーマバージョン確認（バージョンが異なればDB再作成）
+        needs_recreate = False
+        try:
+            row = conn.execute(
+                "SELECT value FROM settings WHERE key = 'schema_version'"
+            ).fetchone()
+            if row is None or row["value"] != _SCHEMA_VERSION:
+                needs_recreate = True
+        except sqlite3.OperationalError:
+            # settingsテーブルが存在しない
+            needs_recreate = True
+
+        if needs_recreate:
+            conn.executescript("""
+                DROP TABLE IF EXISTS assignment_details;
+                DROP TABLE IF EXISTS assignments;
+                DROP TABLE IF EXISTS tasks;
+                DROP TABLE IF EXISTS members;
+                DROP TABLE IF EXISTS settings;
+            """)
+
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS members (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,12 +67,13 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS tasks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
-                frequency TEXT NOT NULL CHECK (frequency IN ('daily', 'biweekly')),
                 headcount INTEGER NOT NULL DEFAULT 2,
+                max_headcount INTEGER,
                 priority INTEGER NOT NULL DEFAULT 10,
-                skip_on_biweekly INTEGER NOT NULL DEFAULT 0,
+                is_overflow INTEGER NOT NULL DEFAULT 0,
+                description TEXT NOT NULL DEFAULT '',
+                rain_description TEXT,
                 upgrade_priority INTEGER,
-                normal_upgrade_priority INTEGER,
                 is_active INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
@@ -59,6 +81,7 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS assignments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 date TEXT NOT NULL,
+                is_rainy INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
 
@@ -79,14 +102,14 @@ def init_db() -> None:
         count = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
         if count == 0:
             conn.executemany(
-                "INSERT INTO tasks (name, frequency, headcount, priority, skip_on_biweekly, upgrade_priority, normal_upgrade_priority) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO tasks (name, headcount, max_headcount, priority, is_overflow, description, rain_description, upgrade_priority) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 _INITIAL_TASKS,
             )
 
-        # 初期設定投入
+        # スキーマバージョン設定
         conn.execute(
-            "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
-            ("biweekly_base_date", "2026-02-24"),
+            "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+            ("schema_version", _SCHEMA_VERSION),
         )
 
         conn.commit()

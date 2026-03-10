@@ -23,19 +23,40 @@
         {% endif %}
     </section>
 
+    <!-- 天気トグル -->
+    <section class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-bold mb-3">天気</h2>
+        <label class="flex items-center gap-3 cursor-pointer">
+            <input type="checkbox" id="rainy-toggle" class="w-5 h-5 text-blue-600 rounded">
+            <span class="text-gray-700">雨の日（加湿器は水入れではなくクエン酸掃除になります）</span>
+        </label>
+    </section>
+
     <!-- 本日のタスク -->
     <section class="bg-white rounded-lg shadow p-6">
-        <h2 class="text-lg font-bold mb-3">本日のタスク</h2>
-        {% if is_biweekly_day %}
-        <p class="text-sm text-orange-600 mb-2">* 今日は2週間タスクの該当日です</p>
-        {% endif %}
-        <div class="flex flex-wrap gap-2" id="task-list">
+        <h2 class="text-lg font-bold mb-3">本日の係</h2>
+        <div class="space-y-2" id="task-list">
             {% for task in tasks %}
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-sm
-                {% if task.frequency == 'biweekly' %}bg-orange-100 text-orange-800{% else %}bg-green-100 text-green-800{% endif %}"
-                data-task-id="{{ task.id }}">
-                {{ task.name }}
-            </span>
+            <div class="flex items-start gap-3 p-3 rounded-lg border
+                {% if task.is_overflow %}bg-yellow-50 border-yellow-200{% else %}bg-green-50 border-green-200{% endif %}"
+                data-task-id="{{ task.id }}"
+                data-rain-description="{{ task.rain_description or '' }}">
+                <div>
+                    <span class="font-medium {% if task.is_overflow %}text-yellow-800{% else %}text-green-800{% endif %}">
+                        {{ task.name }}
+                    </span>
+                    <span class="text-xs text-gray-500 ml-1">
+                        {% if task.is_overflow %}
+                            (余った人)
+                        {% elif task.max_headcount and task.max_headcount > task.headcount %}
+                            ({{ task.headcount }}〜{{ task.max_headcount }}人)
+                        {% else %}
+                            ({{ task.headcount }}人)
+                        {% endif %}
+                    </span>
+                    <p class="text-sm text-gray-600 mt-1 task-description">{{ task.description }}</p>
+                </div>
+            </div>
             {% endfor %}
         </div>
     </section>
@@ -54,12 +75,13 @@
         <table id="result-table" class="w-full">
             <thead>
                 <tr class="border-b">
-                    <th class="text-left py-2 px-3 w-1/3">タスク</th>
+                    <th class="text-left py-2 px-3 w-1/3">係</th>
                     <th class="text-left py-2 px-3">担当者</th>
                 </tr>
             </thead>
             <tbody id="result-body"></tbody>
         </table>
+        <p class="text-sm text-gray-500 mt-4">※ 各自のデスクはお掃除タイム終了後に自分で片付けましょう</p>
     </section>
 </div>
 {% endblock %}
@@ -68,6 +90,25 @@
 <script>
 // テンプレートからメンバー名リストをJSに渡す
 const ALL_MEMBER_NAMES = [{% for m in members %}"{{ m.name }}"{% if not loop.last %},{% endif %}{% endfor %}];
+
+// 雨の日トグルで説明文を切り替え
+document.getElementById("rainy-toggle").addEventListener("change", function() {
+    const isRainy = this.checked;
+    document.querySelectorAll("#task-list [data-task-id]").forEach(el => {
+        const rainDesc = el.dataset.rainDescription;
+        const descEl = el.querySelector(".task-description");
+        if (rainDesc && descEl) {
+            if (isRainy) {
+                descEl.dataset.originalDescription = descEl.textContent;
+                descEl.textContent = rainDesc;
+                descEl.classList.add("text-blue-600", "font-medium");
+            } else {
+                descEl.textContent = descEl.dataset.originalDescription || descEl.textContent;
+                descEl.classList.remove("text-blue-600", "font-medium");
+            }
+        }
+    });
+});
 </script>
 <script src="/static/js/roulette.js?v={{ cache_bust }}"></script>
 {% endblock %}

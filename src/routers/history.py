@@ -16,7 +16,7 @@ def list_history(
     """履歴一覧を取得（日付で絞り込み可能）"""
     conn = get_connection()
     try:
-        query = "SELECT id, date FROM assignments"
+        query = "SELECT id, date, is_rainy FROM assignments"
         params: list[str] = []
         conditions: list[str] = []
 
@@ -30,7 +30,7 @@ def list_history(
         if conditions:
             query += " WHERE " + " AND ".join(conditions)
 
-        query += " ORDER BY date DESC"
+        query += " ORDER BY date DESC, id DESC"
 
         rows = conn.execute(query, params).fetchall()
         return [dict(row) for row in rows]
@@ -43,32 +43,30 @@ def get_history_detail(assignment_id: int) -> dict:
     """特定の割り当て詳細を取得"""
     conn = get_connection()
     try:
-        # 割り当て情報
         assignment = conn.execute(
-            "SELECT id, date FROM assignments WHERE id = ?",
+            "SELECT id, date, is_rainy FROM assignments WHERE id = ?",
             (assignment_id,),
         ).fetchone()
         if not assignment:
             raise HTTPException(status_code=404, detail="履歴が見つかりません")
 
-        # 明細をタスクごとにグループ化
         details = conn.execute(
             """
             SELECT ad.task_id, ad.member_id,
-                   t.id as t_id, t.name as t_name, t.frequency,
-                   t.headcount, t.priority, t.skip_on_biweekly, t.upgrade_priority, t.normal_upgrade_priority,
+                   t.id as t_id, t.name as t_name,
+                   t.headcount, t.max_headcount, t.priority, t.is_overflow,
+                   t.description, t.rain_description, t.upgrade_priority,
                    t.is_active as t_active,
                    m.id as m_id, m.name as m_name, m.is_active as m_active
             FROM assignment_details ad
             JOIN tasks t ON t.id = ad.task_id
             JOIN members m ON m.id = ad.member_id
             WHERE ad.assignment_id = ?
-            ORDER BY ad.task_id
+            ORDER BY t.priority, t.id, m.id
             """,
             (assignment_id,),
         ).fetchall()
 
-        # タスクごとにグループ化
         task_map: dict[int, dict] = {}
         for row in details:
             tid = row["t_id"]
@@ -77,12 +75,13 @@ def get_history_detail(assignment_id: int) -> dict:
                     "task": {
                         "id": tid,
                         "name": row["t_name"],
-                        "frequency": row["frequency"],
                         "headcount": row["headcount"],
+                        "max_headcount": row["max_headcount"],
                         "priority": row["priority"],
-                        "skip_on_biweekly": bool(row["skip_on_biweekly"]),
+                        "is_overflow": row["is_overflow"],
+                        "description": row["description"],
+                        "rain_description": row["rain_description"],
                         "upgrade_priority": row["upgrade_priority"],
-                        "normal_upgrade_priority": row["normal_upgrade_priority"],
                         "is_active": bool(row["t_active"]),
                     },
                     "members": [],
@@ -96,6 +95,7 @@ def get_history_detail(assignment_id: int) -> dict:
         return {
             "id": assignment["id"],
             "date": assignment["date"],
+            "is_rainy": assignment["is_rainy"],
             "results": list(task_map.values()),
         }
     finally:

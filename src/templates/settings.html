@@ -4,62 +4,39 @@
 
 {% block content %}
 <div class="space-y-6">
-    <!-- 2週間タスク基準日 -->
-    <section class="bg-white rounded-lg shadow p-6">
-        <h2 class="text-lg font-bold mb-4">2週間タスク設定</h2>
-        <div class="flex gap-2 items-center">
-            <label class="text-gray-700">基準日:</label>
-            <input type="date" id="biweekly-base-date" class="border rounded px-3 py-2">
-            <button onclick="saveBaseDate()" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">保存</button>
-        </div>
-        <p class="text-sm text-gray-500 mt-2">この日から2週間ごとに隔週タスクが表示されます</p>
-    </section>
-
     <!-- タスク管理 -->
     <section class="bg-white rounded-lg shadow p-6">
-        <h2 class="text-lg font-bold mb-4">タスク管理</h2>
+        <h2 class="text-lg font-bold mb-4">係の管理</h2>
 
         <!-- 追加フォーム -->
         <form id="task-form" class="flex gap-2 mb-6">
-            <input type="text" id="task-name" placeholder="タスク名"
+            <input type="text" id="task-name" placeholder="係の名前"
                 class="flex-1 border rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
-            <select id="task-frequency" class="border rounded px-3 py-2">
-                <option value="daily">毎日</option>
-                <option value="biweekly">2週間に1回</option>
-            </select>
+            <input type="number" id="task-headcount" placeholder="人数" value="2" min="0" max="10"
+                class="w-20 border rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
             <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">追加</button>
         </form>
 
         <!-- タスク一覧 -->
         <div id="tasks-list" class="space-y-2"></div>
     </section>
+
+    <!-- 係の説明 -->
+    <section class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-bold mb-4">係の説明（優先度順）</h2>
+        <div class="space-y-3 text-sm">
+            <div class="p-3 bg-gray-50 rounded">
+                <p class="text-gray-500 mt-1">上から優先度が高い順に人が割り当てられます。</p>
+                <p class="text-gray-500 mt-1">会話や協力が増えるよう、なるべく2人以上の係にしています。</p>
+                <p class="text-gray-500 mt-1">各自のデスクはお掃除タイム終了後に自分で片付ける想定です。</p>
+            </div>
+        </div>
+    </section>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-// 設定読み込み
-async function loadSettings() {
-    const res = await fetch("/api/settings");
-    const data = await res.json();
-    const baseDateSetting = data.find(s => s.key === "biweekly_base_date");
-    if (baseDateSetting) {
-        document.getElementById("biweekly-base-date").value = baseDateSetting.value;
-    }
-}
-
-async function saveBaseDate() {
-    const value = document.getElementById("biweekly-base-date").value;
-    if (!value) return;
-    await fetch("/api/settings/biweekly_base_date", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ value }),
-    });
-    alert("保存しました");
-}
-
-// タスク管理
 async function loadTasks() {
     const res = await fetch("/api/tasks");
     const data = await res.json();
@@ -69,9 +46,11 @@ async function loadTasks() {
             <div>
                 <span class="font-medium">${task.name}</span>
                 <span class="ml-2 text-xs px-2 py-1 rounded-full
-                    ${task.frequency === 'biweekly' ? 'bg-orange-100 text-orange-800' : 'bg-green-100 text-green-800'}">
-                    ${task.frequency === 'daily' ? '毎日' : '2週間'}
+                    ${task.is_overflow ? 'bg-yellow-100 text-yellow-800' : 'bg-green-100 text-green-800'}">
+                    ${task.is_overflow ? '余った人' : task.headcount + '人'}
+                    ${task.max_headcount && task.max_headcount > task.headcount ? '〜' + task.max_headcount + '人' : ''}
                 </span>
+                ${task.description ? '<span class="ml-2 text-xs text-gray-500">' + task.description + '</span>' : ''}
             </div>
             <button onclick="deleteTask(${task.id})" class="text-red-500 hover:text-red-700 text-sm">削除</button>
         </div>
@@ -81,24 +60,23 @@ async function loadTasks() {
 document.getElementById("task-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = document.getElementById("task-name").value.trim();
-    const frequency = document.getElementById("task-frequency").value;
+    const headcount = parseInt(document.getElementById("task-headcount").value) || 2;
     if (!name) return;
     await fetch("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, frequency }),
+        body: JSON.stringify({ name, headcount }),
     });
     document.getElementById("task-name").value = "";
     loadTasks();
 });
 
 async function deleteTask(id) {
-    if (!confirm("このタスクを削除しますか？")) return;
+    if (!confirm("この係を削除しますか？")) return;
     await fetch("/api/tasks/" + id, { method: "DELETE" });
     loadTasks();
 }
 
-loadSettings();
 loadTasks();
 </script>
 {% endblock %}

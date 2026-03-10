@@ -1,4 +1,4 @@
-"""ルーレットロジック（2パス方式の割り当て）"""
+"""ルーレットロジック（優先度ベースの割り当て）"""
 
 import random
 import sqlite3
@@ -68,21 +68,16 @@ def run_roulette(
     conn: sqlite3.Connection,
     member_ids: list[int],
     tasks: list[dict],
-    is_biweekly: bool = False,
 ) -> list[dict]:
     """
-    ルーレットを実行する（2パス方式）。
+    ルーレットを実行する。
 
-    通常日:
-      1パス目: 各タスクに1人ずつ割り当て
-      2パス目: normal_upgrade_priority順に1人→2人に増やす
+    1パス目: 各タスクにheadcount人ずつ割り当て（優先度順）
+    2パス目: max_headcount > headcountのタスクに余った人を追加
+    3パス目: オーバーフロータスク（サポート係）に残り全員を割り当て
 
-    2週間タスク該当日:
-      1パス目: 最小人数で割り当て（毎日タスク=1人、2週間タスク=headcount人）
-      2パス目: upgrade_priority順に1人→2人に増やす
-
-    tasks: [{"id": int, "frequency": str, "headcount": int, "priority": int,
-             "upgrade_priority": int|None, "normal_upgrade_priority": int|None}, ...]
+    tasks: [{"id": int, "headcount": int, "max_headcount": int|None,
+             "priority": int, "is_overflow": int, "upgrade_priority": int|None}, ...]
     戻り値: [{"task_id": int, "member_ids": [int, ...]}]
     """
     task_ids = [t["id"] for t in tasks]
@@ -90,51 +85,44 @@ def run_roulette(
     available = list(member_ids)
     results: dict[int, list[int]] = {}
 
-    # === 1パス目: 最小人数で割り当て ===
-    if is_biweekly:
-        sorted_tasks = sorted(tasks, key=lambda t: t["priority"])
-    else:
-        sorted_tasks = list(tasks)
+    # 通常タスクとオーバーフロータスクを分離
+    normal_tasks = [t for t in tasks if not t.get("is_overflow")]
+    overflow_tasks = [t for t in tasks if t.get("is_overflow")]
 
-    for task in sorted_tasks:
+    # 優先度順にソート
+    normal_tasks.sort(key=lambda t: t["priority"])
+
+    # === 1パス目: 各タスクにheadcount人を割り当て ===
+    for task in normal_tasks:
         task_id = task["id"]
+        needed = task["headcount"]
 
-        if is_biweekly:
-            # 2週間日: 毎日タスクは1人、2週間タスクはheadcount
-            min_needed = 1 if task["frequency"] == "daily" else task["headcount"]
-        else:
-            # 通常日: 全タスク1人
-            min_needed = 1
-
-        if not available:
+        if not available or needed <= 0:
             results[task_id] = []
             continue
 
         candidate_weights = [weights.get((m, task_id), 1.0) for m in available]
-        pick_count = min(min_needed, len(available))
+        pick_count = min(needed, len(available))
         chosen = _weighted_sample(available, candidate_weights, pick_count)
         results[task_id] = chosen
         for m in chosen:
             available.remove(m)
 
-    # === 2パス目: 余った人を追加 ===
-    if is_biweekly:
-        upgrade_key = "upgrade_priority"
-    else:
-        upgrade_key = "normal_upgrade_priority"
-
+    # === 2パス目: max_headcount > headcountのタスクに追加 ===
     upgradable = [
-        t for t in tasks
-        if t.get(upgrade_key) is not None and len(results.get(t["id"], [])) < t["headcount"]
+        t for t in normal_tasks
+        if t.get("max_headcount") is not None
+        and t["max_headcount"] > t["headcount"]
+        and len(results.get(t["id"], [])) < t["max_headcount"]
     ]
-    upgradable.sort(key=lambda t: t[upgrade_key])
+    upgradable.sort(key=lambda t: t.get("upgrade_priority") or 999)
 
     for task in upgradable:
         if not available:
             break
         task_id = task["id"]
         current = results[task_id]
-        need_more = task["headcount"] - len(current)
+        need_more = task["max_headcount"] - len(current)
         if need_more <= 0:
             continue
 
@@ -144,5 +132,11 @@ def run_roulette(
         current.extend(chosen)
         for m in chosen:
             available.remove(m)
+
+    # === 3パス目: オーバーフロータスク（サポート係）に残り全員 ===
+    for task in overflow_tasks:
+        task_id = task["id"]
+        results[task_id] = list(available)
+        available = []
 
     return [{"task_id": tid, "member_ids": mids} for tid, mids in results.items()]
